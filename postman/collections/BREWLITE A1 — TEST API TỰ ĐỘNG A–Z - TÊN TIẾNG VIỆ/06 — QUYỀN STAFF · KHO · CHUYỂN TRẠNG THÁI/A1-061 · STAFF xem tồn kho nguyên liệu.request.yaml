@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Cần bật bat_staff=true. Điều kiện đầu vào: staff_token. "
+url: "{{base_url}}/staff/ingredients"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{staff_token}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('bat_staff') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('staff_token')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      if(pm.response.code===200){const a=pm.response.json();if(Array.isArray(a)&&a.length){pm.environment.set('ingredient_id',a[0].id);pm.environment.set('ingredient_version',a[0].version);}}
+    language: text/javascript
+order: 3000

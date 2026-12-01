@@ -1,0 +1,26 @@
+$kind: http-request
+name: A2-045 · Replay cùng key/cùng Order → trả attempt cũ
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Cần bật bat_vnpay=true. Điều kiện đầu vào: access_token, don_thanh_toan, payment_id, key_thanh_toan. "
+url: "{{base_url}}/payments"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+  Idempotency-Key: "{{key_thanh_toan}}"
+body:
+  type: json
+  content: '{"orderId":"{{don_thanh_toan}}"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (pm.environment.get('bat_vnpay') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token') && pm.environment.get('don_thanh_toan') && pm.environment.get('payment_id') && pm.environment.get('key_thanh_toan')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+      pm.test('Cùng paymentId',()=>pm.expect(pm.response.json().paymentId).eql(pm.environment.get('payment_id')));
+    language: text/javascript
+order: 5000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Nếu đang có Payment Attempt PENDING/UNKNOWN, API hủy trả pendingCancellation thay vì CANCELLED. Kịch bản riêng để trong nhóm VNPay.
+order: 6000

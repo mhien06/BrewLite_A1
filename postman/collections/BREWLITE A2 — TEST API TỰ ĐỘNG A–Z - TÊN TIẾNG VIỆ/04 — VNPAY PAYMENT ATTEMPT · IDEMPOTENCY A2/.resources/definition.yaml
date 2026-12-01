@@ -1,0 +1,3 @@
+$kind: collection
+description: A2 chỉ tạo Payment Attempt PENDING, không giả lập PAID bằng simulateSuccess. Cần cấu hình VNPay Sandbox để tạo paymentUrl.
+order: 5000

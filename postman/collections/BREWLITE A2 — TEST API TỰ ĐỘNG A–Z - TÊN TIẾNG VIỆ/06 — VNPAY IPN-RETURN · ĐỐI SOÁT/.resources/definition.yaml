@@ -1,0 +1,4 @@
+$kind: collection
+name: 06 — VNPAY IPN/RETURN · ĐỐI SOÁT
+description: "IPN hợp lệ, QueryDR thành công/thất bại, PAYMENT_EXCEPTION và rollback có fixture DB + chữ ký thực: xem test integration và hướng dẫn. Không thể chứng minh thanh toán thành công bằng cách tự chế IPN."
+order: 7000

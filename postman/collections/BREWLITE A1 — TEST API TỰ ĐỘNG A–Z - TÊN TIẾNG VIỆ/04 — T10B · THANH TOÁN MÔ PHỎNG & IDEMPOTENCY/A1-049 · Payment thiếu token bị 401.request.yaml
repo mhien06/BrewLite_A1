@@ -1,0 +1,20 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: don_thanh_toan. "
+url: "{{base_url}}/payments"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"orderId":{{don_thanh_toan}},"method":"CARD","simulateSuccess":true}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('don_thanh_toan')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP phải là 401' , function () { pm.response.to.have.status(401); });
+    language: text/javascript
+order: 11000

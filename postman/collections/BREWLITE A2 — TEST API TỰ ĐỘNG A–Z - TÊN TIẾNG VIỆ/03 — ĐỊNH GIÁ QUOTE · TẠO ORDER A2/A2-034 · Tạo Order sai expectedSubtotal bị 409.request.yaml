@@ -1,0 +1,24 @@
+$kind: http-request
+description: |-
+  Đúng khi giỏ có giá trị >0; rollback nên giỏ vẫn còn.
+
+  Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: access_token. 
+url: "{{base_url}}/orders"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+body:
+  type: json
+  content: '{"pointsRedeemed":0,"expectedSubtotal":0}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP phải là 409' , function () { pm.response.to.have.status(409); });
+    language: text/javascript
+order: 5000

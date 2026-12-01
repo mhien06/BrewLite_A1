@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Cần bật bat_vnpay=true. Điều kiện đầu vào: access_token, payment_id. "
+url: "{{base_url}}/payments/{{payment_id}}"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{access_token}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('bat_vnpay') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token') && pm.environment.get('payment_id')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      pm.test('ID payment khớp',()=>pm.expect(pm.response.json().paymentId).eql(pm.environment.get('payment_id')));
+    language: text/javascript
+order: 7000

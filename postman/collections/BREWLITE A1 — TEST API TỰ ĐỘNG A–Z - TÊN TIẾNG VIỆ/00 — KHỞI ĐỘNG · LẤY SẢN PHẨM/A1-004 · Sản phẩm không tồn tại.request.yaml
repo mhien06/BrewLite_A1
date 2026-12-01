@@ -1,0 +1,14 @@
+$kind: http-request
+description: |-
+  Nếu ID nằm ngoài giới hạn parser trên nhánh đang dùng có thể 400; dùng ID hợp lệ nhưng chưa được tạo.
+
+  Nguồn: code controller/DTO thực tế. 
+url: "{{base_url}}/products/999999999"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP phải là 404' , function () { pm.response.to.have.status(404); });
+    language: text/javascript
+order: 4000

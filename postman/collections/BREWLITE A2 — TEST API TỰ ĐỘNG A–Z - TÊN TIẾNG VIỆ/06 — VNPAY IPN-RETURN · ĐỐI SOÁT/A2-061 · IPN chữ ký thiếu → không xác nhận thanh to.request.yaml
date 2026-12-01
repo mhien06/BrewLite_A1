@@ -1,0 +1,17 @@
+$kind: http-request
+name: A2-061 · IPN chữ ký thiếu → không xác nhận thanh toán
+description: "Nguồn: code controller/DTO thực tế. Cần bật bat_vnpay=true. "
+url: "{{base_url}}/payments/vnpay/ipn"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: beforeRequest
+    code: if (pm.environment.get('bat_vnpay') !== 'true') pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      pm.test('Từ chối IPN thiếu chữ ký',()=>pm.expect(pm.response.json().RspCode).eql('97'));
+    language: text/javascript
+order: 1000

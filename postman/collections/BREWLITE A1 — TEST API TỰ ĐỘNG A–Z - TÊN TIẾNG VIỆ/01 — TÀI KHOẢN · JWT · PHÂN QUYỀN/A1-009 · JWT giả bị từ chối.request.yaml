@@ -1,0 +1,12 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. "
+url: "{{base_url}}/auth/me"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: "{{bearer_token_0ufq}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('HTTP phải là 401' , function () { pm.response.to.have.status(401); });
+    language: text/javascript
+order: 5000

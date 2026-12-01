@@ -1,0 +1,24 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Cần bật bat_vnpay=true. Điều kiện đầu vào: don_thanh_toan, access_token, payment_id. "
+url: "{{base_url}}/orders/{{don_thanh_toan}}/cancel"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+body:
+  type: json
+  content: '{"reason":"Khách muốn hủy khi đang chờ thanh toán"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (pm.environment.get('bat_vnpay') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('don_thanh_toan') && pm.environment.get('access_token') && pm.environment.get('payment_id')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+      pm.test('Chờ đối soát; chưa hủy',()=>{const d=pm.response.json();pm.expect(d.pendingCancellation).eql(true);pm.expect(d.status).eql('PENDING');});
+    language: text/javascript
+order: 4000

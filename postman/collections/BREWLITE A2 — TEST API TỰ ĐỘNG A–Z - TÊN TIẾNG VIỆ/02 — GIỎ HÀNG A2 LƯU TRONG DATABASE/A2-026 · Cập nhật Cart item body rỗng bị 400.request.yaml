@@ -1,0 +1,21 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: access_token, cart_item_id. "
+url: "{{base_url}}/cart/items/{{cart_item_id}}"
+method: PATCH
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+body:
+  type: json
+  content: "{}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token') && pm.environment.get('cart_item_id')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP phải là 400' , function () { pm.response.to.have.status(400); });
+    language: text/javascript
+order: 11000

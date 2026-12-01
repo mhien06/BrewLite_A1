@@ -1,0 +1,3 @@
+$kind: collection
+description: Rollback lỗi nội bộ sau trừ kho và bài kiểm tra kho chỉ đủ một khách cần test DB fixture / fault injection. Không thể chứng minh đầy đủ chỉ từ API thông thường. Xem README và test gốc của repo backend/test/t10b.database-test.ts.
+order: 9000

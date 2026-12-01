@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Cần bật bat_quanly=true. Điều kiện đầu vào: manager_token. "
+url: "{{base_url}}/staff/inventory/ingredients"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{manager_token}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('bat_quanly') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('manager_token')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      if(pm.response.code===200){let d=pm.response.json();if(Array.isArray(d)&&d[0])pm.environment.set('ingredient_id',d[0].id);}
+    language: text/javascript
+order: 9000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: A1-082 · Hai request PAYMENT cùng key gửi đồng thời (test mô phỏng)
+description: |-
+  Phải tạo sẵn don_dongthoi trong database test; cùng key gửi song song qua pm.sendRequest. Không thay thế kiểm thử 2 khách tranh kho độc lập.
+
+  Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Cần bật bat_dongthoi=true. Điều kiện đầu vào: don_dongthoi, access_token. 
+url: "{{base_url}}/products"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (pm.environment.get('bat_dongthoi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('don_dongthoi') && pm.environment.get('access_token')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      const url=pm.environment.get('base_url')+'/payments';const token=pm.environment.get('access_token');const id=Number(pm.environment.get('don_dongthoi'));const key='race-key-'+id;let n=0;const statuses=[];['CARD','CARD'].forEach(()=>pm.sendRequest({url,method:'POST',header:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':key},body:{mode:'raw',raw:JSON.stringify({orderId:id,method:'CARD',simulateSuccess:true})}},(err,res)=>{n++;if(err)statuses.push('ERR');else statuses.push(res.code);if(n===2)pm.test('Gửi 2 request cùng key không trả lỗi server',()=>{pm.expect(statuses).to.have.lengthOf(2);pm.expect(statuses.every(v=>v===200)).eql(true);});}));
+    language: text/javascript
+order: 2000

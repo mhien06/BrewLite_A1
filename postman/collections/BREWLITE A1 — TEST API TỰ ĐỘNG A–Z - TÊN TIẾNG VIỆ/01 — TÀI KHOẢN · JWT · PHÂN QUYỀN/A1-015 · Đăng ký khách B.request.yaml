@@ -1,0 +1,20 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. "
+url: "{{base_url}}/auth/register"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"name":"KHACH HANG HAI","email":"{{email_khach_b}}","password":"{{mat_khau_test}}"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      pm.environment.set('email_khach_b','brewliteb'+Date.now()+'@gmail.com');
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+    language: text/javascript
+order: 11000

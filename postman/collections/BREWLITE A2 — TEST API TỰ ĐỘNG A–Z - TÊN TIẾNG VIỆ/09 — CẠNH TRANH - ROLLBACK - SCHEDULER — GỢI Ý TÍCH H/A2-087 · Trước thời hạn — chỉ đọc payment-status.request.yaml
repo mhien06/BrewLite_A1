@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Điều kiện đầu vào: access_token, don_thanh_toan. "
+url: "{{base_url}}/orders/{{don_thanh_toan}}/payment-status"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{access_token}}
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('access_token') && pm.environment.get('don_thanh_toan')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      pm.test('Có orderExpiresAt',()=>pm.expect(pm.response.json().orderExpiresAt).to.be.a('string'));
+    language: text/javascript
+order: 1000

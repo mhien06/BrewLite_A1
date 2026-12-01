@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: don_de_huy, access_token. "
+url: "{{base_url}}/orders/{{don_de_huy}}/cancel"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{access_token}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('don_de_huy') && pm.environment.get('access_token')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+      pm.test('Đã hủy',()=>pm.expect(pm.response.json().status).eql('CANCELLED'));
+    language: text/javascript
+order: 2000

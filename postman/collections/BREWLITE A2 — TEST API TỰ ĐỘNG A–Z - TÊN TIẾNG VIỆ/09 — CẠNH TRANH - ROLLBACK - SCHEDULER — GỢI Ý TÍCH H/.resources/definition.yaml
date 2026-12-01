@@ -1,0 +1,4 @@
+$kind: collection
+name: 09 — CẠNH TRANH / ROLLBACK / SCHEDULER — GỢI Ý TÍCH HỢP
+description: Các ca EARN/REDEEM thật, QueryDR, PAYMENT_EXCEPTION, Race/Lock, Retry/Refund và Scheduler 15 phút cần seed/fixture và tích hợp VNPay. Kèm lệnh chạy unit/integration test từ repo ở README.
+order: 10000

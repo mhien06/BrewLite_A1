@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: don_thanh_toan, access_token_khach_b. "
+url: "{{base_url}}/orders/{{don_thanh_toan}}/cancel"
+method: POST
+headers:
+  Accept: application/json
+  Authorization: Bearer {{access_token_khach_b}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('don_thanh_toan') && pm.environment.get('access_token_khach_b')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('HTTP phải là 404' , function () { pm.response.to.have.status(404); });
+    language: text/javascript
+order: 4000

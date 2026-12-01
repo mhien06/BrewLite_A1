@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Điều kiện đầu vào: access_token, order_id. "
+url: "{{base_url}}/cart"
+method: GET
+headers:
+  Accept: application/json
+  Authorization: Bearer {{access_token}}
+scripts:
+  - type: beforeRequest
+    code: if (!pm.environment.get('access_token') && pm.environment.get('order_id')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 200' , function () { pm.response.to.have.status(200); });
+      pm.test('Cart rỗng sau tạo Order',()=>pm.expect(pm.response.json().items.length).eql(0));
+    language: text/javascript
+order: 7000

@@ -1,0 +1,23 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Điều kiện đầu vào: access_token, product_id, size_option_id. "
+url: "{{base_url}}/cart/items"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+body:
+  type: json
+  content: '{"productId":"{{product_id}}","sizeOptionId":"{{size_option_id}}","toppingOptionIds":[],"quantity":1}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token') && pm.environment.get('product_id') && pm.environment.get('size_option_id')) pm.execution.skipRequest();
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+      const d=pm.response.json();if(d.items?.length)pm.environment.set('cart_item_id',d.items[d.items.length-1].id);
+    language: text/javascript
+order: 15000

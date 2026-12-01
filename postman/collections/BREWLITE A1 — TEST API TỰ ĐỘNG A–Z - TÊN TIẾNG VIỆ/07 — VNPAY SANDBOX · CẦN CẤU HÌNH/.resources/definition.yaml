@@ -1,0 +1,3 @@
+$kind: collection
+description: Những test thanh toán VNPay hợp lệ, QueryDR, refund/scheduler phải chạy trong sandbox hoặc test tích hợp có fixture/chữ ký đúng. Không tự gửi IPN giả thành công.
+order: 8000

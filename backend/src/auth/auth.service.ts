@@ -29,8 +29,7 @@ export class AuthService {
     if (existing) {
       throw new ConflictException('Email này đã được đăng ký.');
     }
-
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const passwordHash = await bcrypt.hash(dto.password, 10); 
     let user;
     try {
       user = await this.prisma.user.create({

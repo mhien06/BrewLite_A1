@@ -9,7 +9,13 @@ if (!connectionString) {
   throw new Error('DATABASE_URL is not defined');
 }
 
-const adapter = new PrismaPg({ connectionString });
+// Render External URL bắt buộc SSL; localhost/docker thì không dùng SSL.
+const dbHost = new URL(connectionString).hostname;
+const isLocalDb = ['localhost', '127.0.0.1', '::1', 'postgres', 'db'].includes(dbHost);
+const adapter = new PrismaPg({
+  connectionString,
+  ssl: isLocalDb ? undefined : { rejectUnauthorized: false },
+});
 const prisma = new PrismaClient({ adapter });
 
 const products = [
@@ -58,77 +64,77 @@ const defaultProductRecipes: Array<{
   amountM: number;
   amountL: number;
 }> = [
-  {
-    productName: 'Cà phê sữa',
-    ingredientCode: 'COFFEE_BEAN',
-    amountS: 20,
-    amountM: 25,
-    amountL: 30,
-  },
-  {
-    productName: 'Cà phê sữa',
-    ingredientCode: 'CONDENSED_MILK',
-    amountS: 30,
-    amountM: 40,
-    amountL: 50,
-  },
-  {
-    productName: 'Bạc xỉu',
-    ingredientCode: 'COFFEE_BEAN',
-    amountS: 15,
-    amountM: 20,
-    amountL: 25,
-  },
-  {
-    productName: 'Bạc xỉu',
-    ingredientCode: 'CONDENSED_MILK',
-    amountS: 40,
-    amountM: 50,
-    amountL: 60,
-  },
-  {
-    productName: 'Bạc xỉu',
-    ingredientCode: 'FRESH_MILK',
-    amountS: 75,
-    amountM: 95,
-    amountL: 115,
-  },
-  {
-    productName: 'Trà đào',
-    ingredientCode: 'PEACH_TEA_BASE',
-    amountS: 150,
-    amountM: 200,
-    amountL: 250,
-  },
-  {
-    productName: 'Trà đào',
-    ingredientCode: 'PEACH_SLICE',
-    amountS: 3,
-    amountM: 4,
-    amountL: 5,
-  },
-  {
-    productName: 'Matcha latte',
-    ingredientCode: 'MATCHA_POWDER',
-    amountS: 10,
-    amountM: 15,
-    amountL: 20,
-  },
-  {
-    productName: 'Matcha latte',
-    ingredientCode: 'FRESH_MILK',
-    amountS: 100,
-    amountM: 130,
-    amountL: 160,
-  },
-  {
-    productName: 'Matcha latte',
-    ingredientCode: 'CONDENSED_MILK',
-    amountS: 20,
-    amountM: 25,
-    amountL: 30,
-  },
-];
+    {
+      productName: 'Cà phê sữa',
+      ingredientCode: 'COFFEE_BEAN',
+      amountS: 20,
+      amountM: 25,
+      amountL: 30,
+    },
+    {
+      productName: 'Cà phê sữa',
+      ingredientCode: 'CONDENSED_MILK',
+      amountS: 30,
+      amountM: 40,
+      amountL: 50,
+    },
+    {
+      productName: 'Bạc xỉu',
+      ingredientCode: 'COFFEE_BEAN',
+      amountS: 15,
+      amountM: 20,
+      amountL: 25,
+    },
+    {
+      productName: 'Bạc xỉu',
+      ingredientCode: 'CONDENSED_MILK',
+      amountS: 40,
+      amountM: 50,
+      amountL: 60,
+    },
+    {
+      productName: 'Bạc xỉu',
+      ingredientCode: 'FRESH_MILK',
+      amountS: 75,
+      amountM: 95,
+      amountL: 115,
+    },
+    {
+      productName: 'Trà đào',
+      ingredientCode: 'PEACH_TEA_BASE',
+      amountS: 150,
+      amountM: 200,
+      amountL: 250,
+    },
+    {
+      productName: 'Trà đào',
+      ingredientCode: 'PEACH_SLICE',
+      amountS: 3,
+      amountM: 4,
+      amountL: 5,
+    },
+    {
+      productName: 'Matcha latte',
+      ingredientCode: 'MATCHA_POWDER',
+      amountS: 10,
+      amountM: 15,
+      amountL: 20,
+    },
+    {
+      productName: 'Matcha latte',
+      ingredientCode: 'FRESH_MILK',
+      amountS: 100,
+      amountM: 130,
+      amountL: 160,
+    },
+    {
+      productName: 'Matcha latte',
+      ingredientCode: 'CONDENSED_MILK',
+      amountS: 20,
+      amountM: 25,
+      amountL: 30,
+    },
+  ];
 
 const defaultToppingRecipes = [
   { toppingCode: 'pearls', ingredientCode: 'PEARLS', amount: 30 },
@@ -260,22 +266,7 @@ async function main() {
     },
   });
 
-  const demoEmail = 'customer@gmail.com';
-  const existingUser = await prisma.user.findUnique({
-    where: { email: demoEmail },
-  });
 
-  if (!existingUser) {
-    const passwordHash = await bcrypt.hash('password123', 10);
-    await prisma.user.create({
-      data: {
-        email: demoEmail,
-        name: 'NGUYEN VAN A',
-        passwordHash,
-        loyaltyPoints: 100,
-      },
-    });
-  }
 }
 
 main()

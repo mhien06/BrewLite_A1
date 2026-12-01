@@ -1,0 +1,27 @@
+$kind: http-request
+description: "Nguồn: code controller/DTO thực tế. Có thay đổi dữ liệu; cần cho_phep_ghi=true. Cần bật bat_vnpay=true. Điều kiện đầu vào: access_token, don_thanh_toan. "
+url: "{{base_url}}/payments"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{access_token}}
+  Idempotency-Key: "{{key_thanh_toan}}"
+body:
+  type: json
+  content: '{"orderId":"{{don_thanh_toan}}"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (pm.environment.get('cho_phep_ghi') !== 'true') pm.execution.skipRequest();
+      if (pm.environment.get('bat_vnpay') !== 'true') pm.execution.skipRequest();
+      if (!pm.environment.get('access_token') && pm.environment.get('don_thanh_toan')) pm.execution.skipRequest();
+      pm.environment.set('key_thanh_toan','a2-key-'+pm.environment.get('don_thanh_toan'));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP phải là 201' , function () { pm.response.to.have.status(201); });
+      if (pm.response.code >= 200 && pm.response.code < 300) { const d=pm.response.json(); pm.environment.set('payment_id', d.paymentId); pm.test('Đã lưu payment_id',()=>pm.expect(pm.environment.get('payment_id')).to.be.ok); }
+      pm.test('Attempt PENDING',()=>pm.expect(pm.response.json().status).eql('PENDING'));
+    language: text/javascript
+order: 4000

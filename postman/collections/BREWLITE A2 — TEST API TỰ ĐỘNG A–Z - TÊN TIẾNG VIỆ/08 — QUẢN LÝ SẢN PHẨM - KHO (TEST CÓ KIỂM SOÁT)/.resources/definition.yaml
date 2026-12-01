@@ -1,0 +1,4 @@
+$kind: collection
+name: 08 — QUẢN LÝ SẢN PHẨM / KHO (TEST CÓ KIỂM SOÁT)
+description: Không tự xóa hoặc reset DB; những thay đổi qua API quản trị phải dùng database test riêng.
+order: 9000
