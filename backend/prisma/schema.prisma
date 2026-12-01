@@ -1,412 +1,335 @@
-// ============================================================================
-// TỔNG QUAN CẤU TRÚC CƠ SỞ DỮ LIỆU BREWLITE (PRISMA SCHEMA)
-// - @id: Khóa chính (Primary Key) | @default(...): Giá trị mặc định (autoincrement: tự tăng, now: giờ hiện tại)
-// - @unique: Duy nhất trên 1 cột (dùng cho cả quan hệ 1-1) | @@unique([a, b]): Duy nhất theo cặp cột
-// - @updatedAt: Tự động cập nhật thời gian khi sửa dòng | @@index([...]): Đánh chỉ mục tăng tốc truy vấn
-// - @relation(fields: [khóa_ngoại], references: [khóa_chính]): Liên kết bảng (Restrict: chặn xóa cha; Cascade: xóa con theo cha; SetNull: đặt NULL khi xóa cha)
-// - Dấu ? : Cho phép NULL (không bắt buộc) | Dấu [] : Danh sách / Mảng (đầu "Nhiều" trong quan hệ 1-Nhiều)
-// ============================================================================
-
 generator client {
-  provider = "prisma-client"          // Dùng trình sinh mã Prisma Client
-  output   = "../src/generated/prisma" // Thư mục xuất code TypeScript tự sinh
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql" // Hệ quản trị cơ sở dữ liệu PostgreSQL
+  provider = "postgresql"
 }
 
-// Vai trò tài khoản người dùng
 enum UserRole {
-  CUSTOMER // Khách hàng: đặt món, thanh toán, tích/dùng điểm, xem và hủy đơn của mình
-  STAFF    // Nhân viên quán: quản lý kho, xem công thức, nhận pha/giao món/hủy đơn (không dùng chức năng mua hàng)
+  CUSTOMER
+  STAFF
 }
 
-// Bảng 1: User (Tài khoản người dùng - Khách hàng & Nhân viên)
-// - Ví dụ tạo/cập nhật: Tạo mới khi khách đăng ký (/register); cập nhật khi cộng/trừ điểm thưởng hoặc cấp quyền STAFF.
-// - Quan hệ: 1 User có nhiều Order, Payment, LoyaltyTransaction, PointCompensation, InventoryMovement, Refund (1-Nhiều).
 model User {
-  role                  UserRole             @default(CUSTOMER)                   // Vai trò tài khoản, mặc định khi đăng ký là CUSTOMER
-  inventoryMovements    InventoryMovement[]                                       // Quan hệ 1-Nhiều: Các lần người này nhập/xuất/hoàn kho nguyên liệu
-  id                    Int                  @id @default(autoincrement())        // Khóa chính (Primary Key), số nguyên tự tăng (1, 2, 3...)
-  email                 String               @unique                              // Email đăng nhập, bắt buộc duy nhất (@unique) trong hệ thống
-  name                  String               @default("KHACH HANG")               // Tên hiển thị của người dùng, mặc định "KHACH HANG"
-  passwordHash          String                                                    // Mật khẩu đã băm bằng bcrypt (không lưu mật khẩu thô)
-  loyaltyPoints         Int                  @default(0)                          // Số dư điểm thưởng hiện tại của khách (mặc định 0)
-  createdAt             DateTime             @default(now())                      // Thời điểm tạo tài khoản
-  orders                Order[]                                                   // Quan hệ 1-Nhiều: Danh sách đơn hàng của khách này
-  payments              Payment[]                                                 // Quan hệ 1-Nhiều: Danh sách giao dịch thanh toán của người này
-  requestedRefunds      Refund[]             @relation("RefundRequestedBy")       // Quan hệ 1-Nhiều: Các yêu cầu hoàn tiền do người này tạo
-  retryRequestedRefunds Refund[]             @relation("RefundRetryRequestedBy")  // Quan hệ 1-Nhiều: Các yêu cầu hoàn tiền do người này bấm thử lại
-  refundAttempts        RefundAttempt[]      @relation("RefundAttemptInitiatedBy")// Quan hệ 1-Nhiều: Các lần gọi API hoàn tiền do người này kích hoạt
-  loyaltyTransactions   LoyaltyTransaction[]                                      // Quan hệ 1-Nhiều: Lịch sử các lần được cộng điểm khi đơn PAID
-  pointCompensations    PointCompensation[]                                       // Quan hệ 1-Nhiều: Lịch sử hoàn điểm đã dùng / bù tiền thành điểm
-  cancelledOrders       Order[]              @relation("OrderCancelledBy")        // Quan hệ 1-Nhiều: Các đơn hàng do người này bấm hủy
+  role                UserRole             @default(CUSTOMER)
+  inventoryMovements  InventoryMovement[]
+  id                  Int                  @id @default(autoincrement())
+  email               String               @unique
+  name                String               @default("KHACH HANG")
+  passwordHash        String
+  loyaltyPoints       Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  orders              Order[]
+  payments            Payment[]
+  requestedRefunds    Refund[]             @relation("RefundRequestedBy")
+  retryRequestedRefunds Refund[]            @relation("RefundRetryRequestedBy")
+  refundAttempts      RefundAttempt[]       @relation("RefundAttemptInitiatedBy")
+  loyaltyTransactions LoyaltyTransaction[]
+  pointCompensations  PointCompensation[]
+  cancelledOrders     Order[]               @relation("OrderCancelledBy")
 }
 
-// Bảng 2: Product (Danh mục đồ uống trên Menu)
-// - Ví dụ tạo/cập nhật: Tạo khi chạy seed khởi tạo menu (Cà phê sữa, Bạc xỉu, Trà đào, Matcha Latte).
-// - Quan hệ: 1-Nhiều với OrderItem; Nhiều-Nhiều với Ingredient thông qua bảng trung gian ProductIngredient (recipes).
 model Product {
-  id         Int                 @id @default(autoincrement()) // Khóa chính (Primary Key) mã sản phẩm, tự tăng
-  name       String                                            // Tên đồ uống hiển thị trên menu
-  price      Int                                               // Giá gốc (VNĐ) cho ly size S chưa kèm topping
-  imageUrl   String                                            // Đường dẫn ảnh đồ uống (ví dụ: "/products/ca-phe-sua.jpg")
-  stock      Int                 @default(0)                   // Tồn kho dự phòng cấp món (thực tế tính số ly theo kho nguyên liệu trong recipes)
-  orderItems OrderItem[]                                       // Quan hệ 1-Nhiều: Các dòng chi tiết đơn hàng đã đặt món này
-  recipes    ProductIngredient[]                               // Quan hệ 1-Nhiều tới bảng trung gian ProductIngredient (công thức pha chế)
+  id         Int                 @id @default(autoincrement())
+  name       String
+  price      Int
+  imageUrl   String
+  stock      Int                 @default(0)
+  orderItems OrderItem[]
+  recipes    ProductIngredient[]
 }
 
-// Trạng thái trong vòng đời đơn hàng (State Machine)
 enum OrderStatus {
-  PENDING        // Chờ thanh toán: Đơn vừa tạo, chưa thu tiền và chưa trừ kho nguyên liệu
-  PAID           // Đã thanh toán: Thu tiền thành công, đã trừ kho nguyên liệu và cộng điểm thưởng
-  PAYMENT_FAILED // Thanh toán thất bại: Giữ đơn để khách có thể thử thanh toán lại
-  PREPARING      // Đang pha chế: Nhân viên đã nhận pha (từ bước này trở đi không được hủy đơn)
-  READY          // Sẵn sàng giao: Đã pha xong, chờ khách nhận đồ uống
-  COMPLETED      // Hoàn tất: Đã giao đồ uống cho khách (trạng thái kết thúc)
-  CANCELLED      // Đã hủy: Do khách hủy, nhân viên hủy trước khi pha, hoặc hệ thống tự hủy (quá hạn/thiếu kho)
+  PENDING
+  PAID
+  PAYMENT_FAILED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
 }
 
-// Loại giảm giá của mã khuyến mãi
 enum PromotionType {
-  PERCENT      // Giảm theo phần trăm (%) tổng tiền món (có thể giới hạn trần maxDiscount)
-  FIXED_AMOUNT // Giảm một số tiền cố định (VNĐ), ví dụ giảm 15.000đ
+  PERCENT
+  FIXED_AMOUNT
 }
 
-// Phương thức thanh toán
 enum PaymentMethod {
-  WALLET // Ví điện tử (mô phỏng)
-  CARD   // Thẻ ngân hàng (mô phỏng)
-  VNPAY  // Cổng thanh toán trực tuyến VNPAY Sandbox
+  WALLET
+  CARD
+  VNPAY
 }
 
-// Nguồn / tác nhân hủy đơn hàng
 enum CancellationSource {
-  CUSTOMER // Khách hàng chủ động hủy đơn của mình
-  STAFF    // Nhân viên quán hủy đơn (trước khi pha, bắt buộc nhập lý do)
-  SYSTEM   // Hệ thống tự động hủy (quá hạn thanh toán 15 phút hoặc tiền VNPAY về lúc vừa hết nguyên liệu)
+  CUSTOMER
+  STAFF
+  SYSTEM
 }
 
-// Bảng 3: Order (Đơn hàng)
-// - Ví dụ tạo/cập nhật: Tạo mới trạng thái PENDING khi khách bấm thanh toán; cập nhật sang PAID khi trả tiền thành công
-//   (lưu inventorySnapshot), chuyển PREPARING -> READY -> COMPLETED khi nhân viên phục vụ, hoặc CANCELLED khi hủy.
-// - Giải thích trường đặc biệt `inventorySnapshot`: Lưu JSON lượng nguyên liệu thực tế đã trừ lúc đơn chuyển sang PAID
-//   (ví dụ: [{"ingredientId":1,"amount":40}]). Khi hủy đơn PAID (trước khi pha), hệ thống dựa vào snapshot này để hoàn kho
-//   chính xác 100% lượng đã trừ mà không bị ảnh hưởng nếu công thức món bị thay đổi sau đó.
-// - Quan hệ: Nhiều-1 với User (chủ đơn & người hủy); 1-Nhiều với OrderItem, Payment, Refund, PointCompensation; 1-1 với LoyaltyTransaction.
 model Order {
-  id                    Int                 @id @default(autoincrement())                                                     // Khóa chính (Primary Key) mã đơn hàng, tự tăng
-  userId                Int                                                                                                   // Khóa ngoại (Foreign Key) trỏ tới User.id (khách đặt đơn)
-  user                  User                @relation(fields: [userId], references: [id], onDelete: Restrict)                 // Quan hệ Nhiều-1 tới User đặt đơn (Restrict: chặn xóa User đã có đơn)
-  status                OrderStatus         @default(PENDING)                                                                 // Trạng thái đơn hàng hiện tại, mặc định là PENDING
-  paymentMethod         PaymentMethod?                                                                                        // Phương thức thanh toán (WALLET, CARD, VNPAY; NULL khi chưa thanh toán)
-  paidAt                DateTime?                                                                                             // Thời điểm thanh toán thành công (NULL nếu chưa trả tiền)
-  promotionCode         String?                                                                                               // Mã khuyến mãi đã áp dụng (ví dụ: "BREW10"; NULL nếu không dùng)
-  subtotal              Int                 @default(0)                                                                       // Tổng tiền món tạm tính (VNĐ) trước khi trừ khuyến mãi và điểm thưởng
-  discountAmount        Int                 @default(0)                                                                       // Số tiền (VNĐ) được giảm nhờ mã khuyến mãi
-  loyaltyPointsUsed     Int                 @default(0)                                                                       // Số điểm thưởng khách đã dùng để giảm giá khi tạo đơn
-  loyaltyDiscountAmount Int                 @default(0)                                                                       // Số tiền (VNĐ) giảm từ điểm thưởng (1 điểm = 100 VNĐ)
-  loyaltyPointsRestored Boolean             @default(false)                                                                   // Cờ đánh dấu đã hoàn lại điểm đã dùng khi đơn bị hủy hay chưa (chống hoàn 2 lần)
-  total                 Int                                                                                                   // Tổng tiền thực trả (VNĐ) = subtotal - discountAmount - loyaltyDiscountAmount
-  inventoryDeducted     Boolean             @default(false)                                                                   // Cờ đánh dấu đơn đã trừ kho nguyên liệu hay chưa (true khi PAID)
-  inventorySnapshot     Json?                                                                                                 // [QUAN TRỌNG] Bản chụp JSON lượng nguyên liệu thực tế đã trừ lúc PAID để hoàn kho khi hủy đơn
-  cancelledAt           DateTime?                                                                                             // Thời điểm đơn bị hủy (NULL nếu không bị hủy)
-  cancellationSource    CancellationSource?                                                                                   // Nguồn hủy đơn: CUSTOMER, STAFF hoặc SYSTEM
-  cancelledById         Int?                                                                                                  // Khóa ngoại (Foreign Key, có thể NULL) lưu ID người thực hiện hủy đơn
-  cancelledBy           User?               @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull) // Quan hệ Nhiều-1 tới User hủy đơn (SetNull nếu xóa User)
-  cancellationReason    String?                                                                                               // Lý do hủy đơn (nhân viên nhập hoặc hệ thống tự ghi)
-  createdAt             DateTime            @default(now())                                                                   // Thời điểm tạo đơn hàng
-  items                 OrderItem[]                                                                                           // Quan hệ 1-Nhiều: Danh sách các dòng món (OrderItem) trong đơn
-  payments              Payment[]                                                                                             // Quan hệ 1-Nhiều: Lịch sử các lần thanh toán của đơn
-  refunds               Refund[]                                                                                              // Quan hệ 1-Nhiều: Các yêu cầu hoàn tiền VNPAY của đơn
-  loyaltyTransaction    LoyaltyTransaction?                                                                                   // Quan hệ 1-1: Giao dịch cộng điểm thưởng khi đơn PAID
-  pointCompensations    PointCompensation[]                                                                                   // Quan hệ 1-Nhiều: Các bản ghi hoàn điểm đã dùng / bù tiền thành điểm
+  id                 Int                 @id @default(autoincrement())
+  userId             Int
+  user               User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status             OrderStatus         @default(PENDING)
+  paymentMethod      PaymentMethod?
+  paidAt             DateTime?
+  promotionCode      String?
+  subtotal           Int                 @default(0)
+  discountAmount     Int                 @default(0)
+  loyaltyPointsUsed  Int                 @default(0)
+  loyaltyDiscountAmount Int              @default(0)
+  loyaltyPointsRestored Boolean           @default(false)
+  total              Int
+  inventoryDeducted  Boolean             @default(false)
+  inventorySnapshot  Json?
+  cancelledAt        DateTime?
+  cancellationSource CancellationSource?
+  cancelledById      Int?
+  cancelledBy        User?               @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancellationReason String?
+  createdAt          DateTime            @default(now())
+  items              OrderItem[]
+  payments           Payment[]
+  refunds            Refund[]
+  loyaltyTransaction LoyaltyTransaction?
+  pointCompensations PointCompensation[]
 
-  @@index([userId]) // Chỉ mục giúp lấy nhanh danh sách lịch sử đơn hàng của một khách (`GET /orders/me`)
+  @@index([userId])
 }
 
-// Bảng 4: OrderItem (Chi tiết từng dòng món trong Đơn hàng)
-// - Ví dụ tạo/cập nhật: Tạo cùng lúc với Order khi khách đặt "2 ly Cà phê sữa size M thêm trân châu".
-// - Quan hệ: Nhiều-1 với Order (xóa Order tự động xóa OrderItem nhờ Cascade); Nhiều-1 với Product.
 model OrderItem {
-  id        Int      @id @default(autoincrement())                                   // Khóa chính (Primary Key) dòng chi tiết đơn hàng, tự tăng
-  orderId   Int                                                                      // Khóa ngoại (Foreign Key) trỏ tới Order.id
-  productId Int                                                                      // Khóa ngoại (Foreign Key) trỏ tới Product.id
-  size      String                                                                   // Kích cỡ ly khách chọn ("S", "M", hoặc "L")
-  toppings  String[] @default([])                                                    // Mảng mã các phần topping đi kèm (ví dụ: ["pearls", "cream"])
-  quantity  Int                                                                      // Số lượng ly của dòng món này
-  unitPrice Int                                                                      // Đơn giá 1 ly (VNĐ) lúc đặt = giá gốc + phụ thu size + tiền topping
-  lineTotal Int                                                                      // Thành tiền của dòng này (VNĐ) = unitPrice * quantity
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)  // Quan hệ Nhiều-1 tới Order (Cascade: xóa đơn thì xóa luôn dòng chi tiết)
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict) // Quan hệ Nhiều-1 tới Product (Restrict: chặn xóa món đã có trong đơn)
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  size      String
+  toppings  String[] @default([])
+  quantity  Int
+  unitPrice Int
+  lineTotal Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
 
-  @@index([orderId])   // Chỉ mục tăng tốc truy vấn danh sách món theo mã đơn hàng
-  @@index([productId]) // Chỉ mục tăng tốc tra cứu theo mã sản phẩm
+  @@index([orderId])
+  @@index([productId])
 }
 
-// Bảng 5: Promotion (Mã khuyến mãi / Giảm giá)
-// - Ví dụ tạo/cập nhật: Tạo khi seed mã "BREW10" (giảm 10% tối đa 20.000đ cho đơn từ 50.000đ) và "GIAM15K" (giảm 15.000đ cho đơn từ 60.000đ).
 model Promotion {
-  id            Int           @id @default(autoincrement()) // Khóa chính (Primary Key) mã khuyến mãi, tự tăng
-  code          String        @unique                       // Mã code viết hoa duy nhất (@unique), ví dụ: "BREW10", "GIAM15K"
-  type          PromotionType                               // Loại giảm giá: PERCENT (theo %) hoặc FIXED_AMOUNT (số tiền cố định)
-  value         Int                                         // Giá trị giảm: phần trăm (ví dụ 10) hoặc số tiền VNĐ (ví dụ 15000)
-  minOrderTotal Int                                         // Tổng tiền món tối thiểu (VNĐ) để được áp dụng mã
-  maxDiscount   Int?                                        // Mức giảm tối đa (VNĐ) dùng cho loại PERCENT (NULL nếu không giới hạn)
-  startsAt      DateTime?                                   // Thời điểm bắt đầu hiệu lực (NULL nếu áp dụng ngay)
-  expiresAt     DateTime?                                   // Thời điểm hết hạn (NULL nếu không giới hạn ngày kết thúc)
-  isActive      Boolean       @default(true)                // Trạng thái hoạt động (true: đang bật, false: tạm ngưng)
-  createdAt     DateTime      @default(now())               // Thời điểm tạo mã khuyến mãi
+  id            Int           @id @default(autoincrement())
+  code          String        @unique
+  type          PromotionType
+  value         Int
+  minOrderTotal Int
+  maxDiscount   Int?
+  startsAt      DateTime?
+  expiresAt     DateTime?
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
 }
 
-// Bảng 6: LoyaltyTransaction (Lịch sử cộng điểm thưởng khi đơn thanh toán thành công)
-// - Ví dụ tạo/cập nhật: Tạo mới khi đơn PAID (mỗi 10.000đ thực trả cộng 1 điểm); cập nhật reversed = true khi hủy đơn PAID để thu hồi điểm.
-// - Quan hệ: Nhiều-1 với User; 1-1 với Order (nhờ @unique ở orderId, đảm bảo 1 đơn chỉ được cộng điểm thưởng tối đa 1 lần).
 model LoyaltyTransaction {
-  id        Int      @id @default(autoincrement())                                // Khóa chính (Primary Key) giao dịch điểm thưởng, tự tăng
-  userId    Int                                                                   // Khóa ngoại (Foreign Key) trỏ tới User.id (khách được cộng điểm)
-  orderId   Int      @unique                                                      // Khóa ngoại trỏ tới Order.id kèm @unique (Quan hệ 1-1: chống cộng điểm 2 lần cho 1 đơn)
-  points    Int                                                                   // Số điểm thưởng được cộng = floor(Order.total / 10000)
-  reversed  Boolean  @default(false)                                              // Cờ đánh dấu đã thu hồi điểm khi hủy đơn PAID hay chưa (true: đã thu hồi)
-  createdAt DateTime @default(now())                                              // Thời điểm cộng điểm
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)  // Quan hệ Nhiều-1 tới User
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Restrict) // Quan hệ 1-1 tới Order
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  orderId   Int      @unique
+  points    Int
+  reversed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
-  @@index([userId]) // Chỉ mục giúp lấy nhanh lịch sử tích điểm của một khách hàng
+  @@index([userId])
 }
 
-// Loại hoàn/bù điểm thưởng khi đơn bị hủy
 enum PointCompensationType {
-  RESTORE       // Hoàn trả lại số điểm khách đã dùng để giảm giá khi đặt đơn
-  REFUND_CREDIT // Bù số tiền đã thanh toán qua VNPAY thành điểm thưởng (100đ = 1 điểm) khi đơn bị hủy
+  RESTORE
+  REFUND_CREDIT
 }
 
-// Bảng 7: PointCompensation (Lịch sử hoàn điểm đã dùng & Bù tiền thanh toán VNPAY thành điểm)
-// - Ví dụ tạo/cập nhật: Tạo bản ghi RESTORE khi hủy đơn có dùng điểm; tạo bản ghi REFUND_CREDIT khi đơn đã thu tiền VNPAY nhưng bị hủy.
-// - Giải thích trường đặc biệt `idempotencyKey`: Có giá trị duy nhất (@unique) dạng "RESTORE:<orderId>" hoặc "REFUND_CREDIT:<paymentId>",
-//   giúp chặn tuyệt đối lỗi cộng hoàn điểm 2 lần khi có nhiều request hủy đơn hoặc callback VNPAY đến trùng lúc.
-// - Quan hệ: Nhiều-1 với User và Order; 1-1 (tùy chọn) với Payment qua paymentId @unique.
 model PointCompensation {
-  id             Int                   @id @default(autoincrement())                                   // Khóa chính (Primary Key) bản ghi hoàn/bù điểm, tự tăng
-  userId         Int                                                                                   // Khóa ngoại (Foreign Key) trỏ tới User.id (khách nhận điểm)
-  orderId        Int                                                                                   // Khóa ngoại (Foreign Key) trỏ tới Order.id (đơn bị hủy)
-  paymentId      Int?                  @unique                                                         // Khóa ngoại (có thể NULL, @unique -> Quan hệ 1-1 với Payment) khi bù tiền VNPAY
-  type           PointCompensationType                                                                 // Phân loại: RESTORE (trả điểm đã dùng) hoặc REFUND_CREDIT (bù tiền thành điểm)
-  points         Int                                                                                   // Số điểm cộng trả vào tài khoản khách
-  amount         Int?                                                                                  // Số tiền VNPAY gốc (VNĐ) được quy đổi thành điểm (NULL nếu là RESTORE)
-  note           String                                                                                // Ghi chú giải thích lý do hoàn/bù điểm
-  idempotencyKey String                @unique                                                         // [QUAN TRỌNG] Khóa duy nhất chống cộng hoàn/bù điểm trùng lặp ("RESTORE:id" / "REFUND_CREDIT:id")
-  createdAt      DateTime              @default(now())                                                 // Thời điểm tạo bản ghi hoàn/bù điểm
-  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)     // Quan hệ Nhiều-1 tới User
-  order          Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)    // Quan hệ Nhiều-1 tới Order
-  payment        Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)  // Quan hệ 1-1 (tùy chọn) tới Payment
+  id             Int                    @id @default(autoincrement())
+  userId         Int
+  orderId        Int
+  paymentId      Int?                   @unique
+  type           PointCompensationType
+  points         Int
+  amount         Int?
+  note           String
+  idempotencyKey String                 @unique
+  createdAt      DateTime               @default(now())
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order          Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment        Payment?               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
-  @@index([userId, createdAt])  // Chỉ mục truy vấn lịch sử hoàn/bù điểm theo người dùng và thời gian
-  @@index([orderId, createdAt]) // Chỉ mục truy vấn các khoản hoàn/bù điểm của một đơn hàng
-  @@index([type, createdAt])    // Chỉ mục lọc theo loại hoàn điểm và thời gian
+  @@index([userId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([type, createdAt])
 }
-
-// Trạng thái hồ sơ hoàn tiền qua cổng VNPAY
 enum RefundStatus {
-  PENDING      // Đang chờ gửi yêu cầu hoàn tiền sang VNPAY
-  PROCESSING   // Đang xử lý hoặc chờ đối soát kết quả hoàn tiền
-  SUCCEEDED    // Đã hoàn tiền thành công
-  FAILED       // Yêu cầu hoàn tiền thất bại
-  NEEDS_REVIEW // Kết quả chưa rõ ràng, cần kiểm tra thủ công
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  NEEDS_REVIEW
 }
 
-// Loại lệnh gọi API trong tiến trình hoàn tiền VNPAY
 enum RefundAttemptType {
-  REFUND // Gọi API yêu cầu hoàn tiền (command = "refund")
-  QUERY  // Gọi API truy vấn giao dịch (command = "querydr")
+  REFUND
+  QUERY
 }
 
-// Trạng thái của một lần gọi API hoàn tiền / truy vấn VNPAY
 enum RefundAttemptStatus {
-  STARTED   // Bắt đầu gửi request sang VNPAY
-  CONFIRMED // VNPAY xác nhận thành công (mã 00)
-  REJECTED  // VNPAY từ chối yêu cầu
-  AMBIGUOUS // Phản hồi không rõ ràng (timeout, lỗi chữ ký, đang treo)
-  FAILED    // Lỗi kết nối hoặc cấu hình không gửi được request
+  STARTED
+  CONFIRMED
+  REJECTED
+  AMBIGUOUS
+  FAILED
 }
 
-// Bảng 8: Payment (Giao dịch thanh toán Ví / Thẻ / VNPAY)
-// - Ví dụ tạo/cập nhật: Tạo mới khi khách bấm thanh toán hoặc lấy URL VNPAY; cập nhật sang PAID / PAYMENT_FAILED khi nhận IPN hoặc QueryDR.
-// - Giải thích trường đặc biệt:
-//   + `idempotencyKey`: Mã chống thanh toán lặp do Frontend gửi qua header `Idempotency-Key`. Kết hợp với `@@unique([userId, idempotencyKey])`,
-//     nếu khách bấm đúp nút thanh toán hoặc mạng lag gửi lại request, hệ thống chỉ trả về kết quả cũ, không trừ kho hay cộng điểm lần 2.
-//   + `reconciliationAttempts`: Số lần job ngầm đã gọi API QueryDR sang VNPAY để tự động đối soát khi giao dịch VNPAY bị mất callback IPN
-//     (tối đa 12 lần, giãn cách exponential backoff từ 5 phút để tự chốt đơn khi khách đã trả tiền nhưng rớt mạng).
-// - Quan hệ: Nhiều-1 với User và Order; 1-1 (tùy chọn) với Refund và PointCompensation.
 model Payment {
-  id                        Int                @id @default(autoincrement())                                // Khóa chính (Primary Key) mã giao dịch thanh toán, tự tăng
-  userId                    Int                                                                             // Khóa ngoại (Foreign Key) trỏ tới User.id (người thanh toán)
-  orderId                   Int                                                                             // Khóa ngoại (Foreign Key) trỏ tới Order.id (đơn hàng được thanh toán)
-  idempotencyKey            String                                                                          // [QUAN TRỌNG] Khóa chống thanh toán trùng lặp khi khách bấm đúp hoặc gửi lại request
-  method                    PaymentMethod                                                                   // Phương thức thanh toán: WALLET, CARD hoặc VNPAY
-  simulateSuccess           Boolean?           @default(true)                                               // Cờ giả lập thành công/thất bại cho WALLET/CARD (NULL khi dùng VNPAY)
-  amount                    Int                                                                             // Số tiền thanh toán (VNĐ), bằng với Order.total
-  status                    OrderStatus                                                                     // Trạng thái giao dịch (PENDING -> PAID hoặc PAYMENT_FAILED)
-  paidAt                    DateTime?                                                                       // Thời điểm thanh toán thành công (NULL nếu chưa trả hoặc thất bại)
-  providerTxnRef            String?            @unique                                                      // Mã tham chiếu giao dịch (`vnp_TxnRef`) duy nhất (@unique) gửi sang VNPAY
-  providerTransactionNo     String?                                                                         // Mã giao dịch phía VNPAY (`vnp_TransactionNo`) trả về
-  providerResponseCode      String?                                                                         // Mã phản hồi VNPAY (`vnp_ResponseCode`, ví dụ: "00" là thành công)
-  providerTransactionStatus String?                                                                         // Mã trạng thái giao dịch tại VNPAY (`vnp_TransactionStatus`)
-  providerPayDate           String?                                                                         // Thời gian thanh toán tại VNPAY theo định dạng yyyyMMddHHmmss (`vnp_PayDate`)
-  providerBankCode          String?                                                                         // Mã ngân hàng/ví khách dùng trên VNPAY (`vnp_BankCode`, ví dụ: "NCB")
-  expiresAt                 DateTime?                                                                       // Thời điểm hết hạn link thanh toán VNPAY (mặc định 15 phút từ lúc tạo)
-  reconciliationAttempts    Int                @default(0)                                                  // [QUAN TRỌNG] Số lần đã gọi API QueryDR đối soát tự động khi thiếu IPN (tối đa 12 lần)
-  reconciliationNextAt      DateTime?                                                                       // Thời điểm tiếp theo được phép gọi QueryDR đối soát giao dịch này
-  reconciliationToken       String?                                                                         // Token khóa tạm (lease) để tránh 2 tiến trình cùng gọi QueryDR một lúc
-  reconciliationResult      String?                                                                         // Kết quả lần đối soát gần nhất ("STARTED", "CONFIRMED", "UNRESOLVED", "ERROR"...)
-  createdAt                 DateTime           @default(now())                                              // Thời điểm khởi tạo giao dịch
-  updatedAt                 DateTime           @default(now()) @updatedAt                                   // Thời điểm cập nhật giao dịch gần nhất (tự động cập nhật nhờ @updatedAt)
-  user                      User               @relation(fields: [userId], references: [id], onDelete: Restrict)  // Quan hệ Nhiều-1 tới User
-  order                     Order              @relation(fields: [orderId], references: [id], onDelete: Restrict) // Quan hệ Nhiều-1 tới Order
-  refund                    Refund?                                                                         // Quan hệ 1-1 (tùy chọn) tới hồ sơ hoàn tiền Refund
-  pointCompensation         PointCompensation?                                                              // Quan hệ 1-1 (tùy chọn) tới bản ghi bù tiền thành điểm PointCompensation
+  id                        Int           @id @default(autoincrement())
+  userId                    Int
+  orderId                   Int
+  idempotencyKey            String
+  method                    PaymentMethod
+  simulateSuccess           Boolean?      @default(true)
+  amount                    Int
+  status                    OrderStatus
+  paidAt                    DateTime?
+  providerTxnRef            String?       @unique
+  providerTransactionNo     String?
+  providerResponseCode      String?
+  providerTransactionStatus String?
+  providerPayDate           String?
+  providerBankCode          String?
+  expiresAt                 DateTime?
+  reconciliationAttempts    Int           @default(0)
+  reconciliationNextAt      DateTime?
+  reconciliationToken       String?
+  reconciliationResult      String?
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @default(now()) @updatedAt
+  user                      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order                     Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refund                    Refund?
+  pointCompensation         PointCompensation?
 
-  @@unique([userId, idempotencyKey])              // Khóa duy nhất tổ hợp: 1 người dùng không thể có 2 giao dịch trùng Idempotency-Key
-  @@index([orderId])                              // Chỉ mục tìm nhanh các lần thanh toán của một đơn hàng
-  @@index([method, status, reconciliationNextAt]) // Chỉ mục giúp job chạy ngầm quét nhanh các giao dịch VNPAY đang PENDING cần đối soát
+  @@unique([userId, idempotencyKey])
+  @@index([orderId])
+  @@index([method, status, reconciliationNextAt])
 }
 
-// Bảng 9: Refund (Hồ sơ yêu cầu hoàn tiền VNPAY)
-// - Ví dụ tạo/cập nhật: Tạo khi giao dịch VNPAY đã thu tiền cần hoàn trả do hủy đơn; cập nhật theo kết quả phản hồi của cổng VNPAY.
-// - Quan hệ: 1-1 với Payment (qua paymentId @unique); Nhiều-1 với Order và User; 1-Nhiều với RefundAttempt.
 model Refund {
-  id                 Int                @id @default(autoincrement())                                                        // Khóa chính (Primary Key) mã hồ sơ hoàn tiền, tự tăng
-  paymentId          Int                @unique                                                                              // Khóa ngoại trỏ tới Payment.id kèm @unique (Quan hệ 1-1 với Payment)
-  orderId            Int                                                                                                     // Khóa ngoại (Foreign Key) trỏ tới Order.id
-  requestId          String?                                                                                                 // Mã request hoàn tiền gần nhất gửi sang VNPAY
-  amount             Int                                                                                                     // Số tiền (VNĐ) yêu cầu hoàn trả
-  reason             String                                                                                                  // Lý do hoàn tiền
-  source             CancellationSource                                                                                      // Nguồn kích hoạt hủy/hoàn: CUSTOMER, STAFF hoặc SYSTEM
-  status             RefundStatus       @default(PENDING)                                                                    // Trạng thái hoàn tiền hiện tại, mặc định PENDING
-  requestedAt        DateTime           @default(now())                                                                      // Thời điểm tạo yêu cầu hoàn tiền
-  submittedAt        DateTime?                                                                                               // Thời điểm gửi lệnh hoàn tiền sang VNPAY
-  completedAt        DateTime?                                                                                               // Thời điểm hoàn tất hoàn tiền
-  checkedAt          DateTime?                                                                                               // Thời điểm kiểm tra/đối soát gần nhất
-  lastError          String?                                                                                                 // Thông báo lỗi gần nhất (nếu có)
-  requestedById      Int?                                                                                                    // Khóa ngoại (có thể NULL) lưu ID người yêu cầu hoàn tiền
-  retryRequestedById Int?                                                                                                    // Khóa ngoại (có thể NULL) lưu ID người bấm thử lại hoàn tiền
-  createdAt          DateTime           @default(now())                                                                      // Thời điểm tạo bản ghi
-  updatedAt          DateTime           @updatedAt                                                                           // Thời điểm cập nhật bản ghi gần nhất
-  payment            Payment            @relation(fields: [paymentId], references: [id], onDelete: Restrict)                 // Quan hệ 1-1 tới Payment gốc
-  order              Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)                   // Quan hệ Nhiều-1 tới Order
-  requestedBy        User?              @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)           // Quan hệ Nhiều-1 tới User yêu cầu hoàn tiền
-  retryRequestedBy   User?              @relation("RefundRetryRequestedBy", fields: [retryRequestedById], references: [id], onDelete: SetNull) // Quan hệ Nhiều-1 tới User bấm thử lại
-  attempts           RefundAttempt[]                                                                                         // Quan hệ 1-Nhiều: Danh sách các lần gọi API hoàn tiền sang VNPAY
+  id           Int          @id @default(autoincrement())
+  paymentId    Int          @unique
+  orderId      Int
+  requestId    String?
+  amount       Int
+  reason       String
+  source       CancellationSource
+  status       RefundStatus @default(PENDING)
+  requestedAt  DateTime     @default(now())
+  submittedAt  DateTime?
+  completedAt  DateTime?
+  checkedAt    DateTime?
+  lastError    String?
+  requestedById Int?
+  retryRequestedById Int?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  payment      Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requestedBy  User?        @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  retryRequestedBy User?    @relation("RefundRetryRequestedBy", fields: [retryRequestedById], references: [id], onDelete: SetNull)
+  attempts     RefundAttempt[]
 
-  @@index([status, checkedAt])    // Chỉ mục quét các hồ sơ hoàn tiền theo trạng thái và thời gian kiểm tra
-  @@index([orderId, requestedAt]) // Chỉ mục tra cứu yêu cầu hoàn tiền theo đơn hàng
+  @@index([status, checkedAt])
+  @@index([orderId, requestedAt])
 }
 
-// Bảng 10: RefundAttempt (Lịch sử từng lần gọi API hoàn tiền / truy vấn sang VNPAY)
-// - Ví dụ tạo/cập nhật: Tạo mới mỗi khi hệ thống bắn HTTP request `refund` hoặc `querydr` sang VNPAY (attemptNumber 1, 2...);
-//   cập nhật mã phản hồi khi VNPAY trả kết quả về để phục vụ đối soát.
-// - Quan hệ: Nhiều-1 với Refund (Cascade khi xóa Refund) và Nhiều-1 với User.
 model RefundAttempt {
-  id                        Int                 @id @default(autoincrement())                                                             // Khóa chính (Primary Key) lần gọi API hoàn tiền, tự tăng
-  refundId                  Int                                                                                                           // Khóa ngoại (Foreign Key) trỏ tới Refund.id
-  attemptNumber             Int                                                                                                           // Số thứ tự lần thử (1, 2, 3...) trong cùng 1 hồ sơ Refund
-  type                      RefundAttemptType                                                                                             // Loại lệnh gọi: REFUND (hoàn tiền) hoặc QUERY (truy vấn querydr)
-  status                    RefundAttemptStatus @default(STARTED)                                                                         // Trạng thái lần gọi API (STARTED, CONFIRMED, REJECTED, AMBIGUOUS, FAILED)
-  requestId                 String              @unique                                                                                   // Mã `vnp_RequestId` duy nhất (@unique) gửi sang VNPAY
-  transactionRef            String                                                                                                        // Mã tham chiếu giao dịch gốc (`vnp_TxnRef`)
-  transactionNo             String?                                                                                                       // Mã giao dịch tại VNPAY (`vnp_TransactionNo`)
-  transactionDate           DateTime                                                                                                      // Thời gian tạo giao dịch gốc (`vnp_TransactionDate`)
-  amount                    Int                                                                                                           // Số tiền (VNĐ) yêu cầu hoàn trong lần gọi này
-  transactionType           String?                                                                                                       // Loại giao dịch hoàn VNPAY (`vnp_TransactionType`, ví dụ: "02")
-  responseId                String?                                                                                                       // Mã `vnp_ResponseId` do VNPAY trả về
-  responseCode              String?                                                                                                       // Mã kết quả `vnp_ResponseCode` do VNPAY trả về ("00" là thành công)
-  responseMessage           String?                                                                                                       // Thông điệp `vnp_Message` từ VNPAY
-  responseTransactionNo     String?                                                                                                       // Mã giao dịch hoàn tiền phía VNPAY trả về
-  responsePayDate           String?                                                                                                       // Thời gian xử lý phía VNPAY trả về
-  responseTransactionStatus String?                                                                                                       // Trạng thái giao dịch `vnp_TransactionStatus` từ VNPAY
-  initiatedById             Int?                                                                                                          // Khóa ngoại (có thể NULL) lưu ID người kích hoạt lần gọi API này
-  initiatedBy               User?               @relation("RefundAttemptInitiatedBy", fields: [initiatedById], references: [id], onDelete: SetNull) // Quan hệ Nhiều-1 tới User kích hoạt
-  errorMessage              String?                                                                                                       // Chi tiết lỗi kỹ thuật nếu mất kết nối hoặc sai chữ ký
-  startedAt                 DateTime            @default(now())                                                                           // Thời điểm bắt đầu gửi request
-  completedAt               DateTime?                                                                                                     // Thời điểm kết thúc nhận phản hồi
-  createdAt                 DateTime            @default(now())                                                                           // Thời điểm tạo bản ghi
-  refund                    Refund              @relation(fields: [refundId], references: [id], onDelete: Cascade)                        // Quan hệ Nhiều-1 tới Refund (Cascade: xóa theo Refund cha)
+  id                         Int                 @id @default(autoincrement())
+  refundId                   Int
+  attemptNumber              Int
+  type                       RefundAttemptType
+  status                     RefundAttemptStatus @default(STARTED)
+  requestId                  String              @unique
+  transactionRef             String
+  transactionNo              String?
+  transactionDate            DateTime
+  amount                     Int
+  transactionType            String?
+  responseId                 String?
+  responseCode               String?
+  responseMessage            String?
+  responseTransactionNo      String?
+  responsePayDate            String?
+  responseTransactionStatus  String?
+  initiatedById              Int?
+  initiatedBy                User?               @relation("RefundAttemptInitiatedBy", fields: [initiatedById], references: [id], onDelete: SetNull)
+  errorMessage               String?
+  startedAt                  DateTime            @default(now())
+  completedAt                DateTime?
+  createdAt                  DateTime            @default(now())
+  refund                     Refund              @relation(fields: [refundId], references: [id], onDelete: Cascade)
 
-  @@unique([refundId, attemptNumber]) // Ràng buộc duy nhất tổ hợp: số thứ tự lần thử không được trùng trong cùng 1 Refund
-  @@index([refundId, createdAt])      // Chỉ mục lấy lịch sử các lần gọi API của một hồ sơ Refund theo thời gian
+  @@unique([refundId, attemptNumber])
+  @@index([refundId, createdAt])
 }
 
-// Bảng 11: InventoryMovement (Nhật ký biến động kho nguyên liệu)
-// - Ví dụ tạo/cập nhật: Tạo mới khi nhân viên nhập/điều chỉnh kho ở trang `/staff` kèm lý do, hoặc khi hệ thống tự động hoàn kho do hủy đơn PAID.
-// - Quan hệ: Nhiều-1 với Ingredient và Nhiều-1 với User (người thực hiện).
 model InventoryMovement {
-  id           Int        @id @default(autoincrement())                                     // Khóa chính (Primary Key) bản ghi biến động kho, tự tăng
-  ingredientId Int                                                                          // Khóa ngoại (Foreign Key) trỏ tới Ingredient.id (nguyên liệu thay đổi)
-  actorId      Int                                                                          // Khóa ngoại (Foreign Key) trỏ tới User.id (người thực hiện điều chỉnh/hủy đơn)
-  delta        Int                                                                          // Lượng thay đổi: số dương (+) khi nhập/hoàn kho, số âm (-) khi xuất/giảm kho
-  before       Int                                                                          // Số lượng tồn kho ngay TRƯỚC khi thay đổi
-  after        Int                                                                          // Số lượng tồn kho ngay SAU khi thay đổi (after = before + delta)
-  reason       String                                                                       // Lý do điều chỉnh kho (ví dụ: "Nhập hàng mới", "Hoàn kho hủy đơn #15")
-  createdAt    DateTime   @default(now())                                                   // Thời điểm ghi nhận biến động kho
-  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict) // Quan hệ Nhiều-1 tới Ingredient
-  actor        User       @relation(fields: [actorId], references: [id], onDelete: Restrict)      // Quan hệ Nhiều-1 tới User thực hiện
+  id           Int        @id @default(autoincrement())
+  ingredientId Int
+  actorId      Int
+  delta        Int
+  before       Int
+  after        Int
+  reason       String
+  createdAt    DateTime   @default(now())
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  actor        User       @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
-  @@index([ingredientId, createdAt]) // Chỉ mục tra cứu lịch sử biến động của từng nguyên liệu theo thời gian
+  @@index([ingredientId, createdAt])
 }
 
-// Bảng 12: Ingredient (Danh mục nguyên liệu tồn kho)
-// - Ví dụ tạo/cập nhật: Tạo khi seed nguyên liệu (Hạt cà phê, Sữa đặc, Trà đào, Trân châu...); cập nhật trừ `stock` và tăng `version`
-//   khi đơn hàng chuyển sang PAID, hoặc cộng `stock` khi nhân viên nhập kho / hủy đơn PAID.
-// - Giải thích trường đặc biệt `version`: Dùng cho Khóa lạc quan (Optimistic Locking). Khi trừ kho lúc thanh toán, câu lệnh UPDATE
-//   kiểm tra `WHERE id = ... AND version = expectedVersion AND stock >= requiredAmount` rồi tăng `version` thêm 1. Nếu có khách khác
-//   hoặc nhân viên vừa cập nhật kho làm `version` đổi, hệ thống phát hiện xung đột ngay và đọc lại kho mới nhất (thử lại tối đa 5 lần),
-//   chống tuyệt đối việc 2 đơn cùng lấy phần nguyên liệu cuối cùng gây âm kho.
-// - Quan hệ: 1-Nhiều với InventoryMovement và ToppingIngredient; Nhiều-Nhiều với Product qua bảng trung gian ProductIngredient.
 model Ingredient {
-  movements      InventoryMovement[]                               // Quan hệ 1-Nhiều: Lịch sử các lần nhập/xuất/hoàn kho của nguyên liệu này
-  id             Int                 @id @default(autoincrement()) // Khóa chính (Primary Key) mã nguyên liệu, tự tăng
-  code           String              @unique                       // Mã định danh nguyên liệu duy nhất (@unique), ví dụ: "COFFEE_BEAN", "PEARL"
-  name           String                                            // Tên hiển thị của nguyên liệu (ví dụ: "Hạt cà phê", "Sữa đặc")
-  unit           String                                            // Đơn vị tính định lượng ("g" hoặc "ml")
-  stock          Int                 @default(0)                   // Số lượng tồn kho hiện tại theo đơn vị `unit` (không được âm)
-  version        Int                 @default(1)                   // [QUAN TRỌNG] Số phiên bản Optimistic Locking (tăng +1 mỗi lần đổi stock để chống tranh chấp kho)
-  createdAt      DateTime            @default(now())               // Thời điểm tạo nguyên liệu
-  updatedAt      DateTime            @updatedAt                    // Thời điểm cập nhật tồn kho gần nhất
-  productRecipes ProductIngredient[]                               // Quan hệ 1-Nhiều tới bảng trung gian ProductIngredient (công thức các món dùng nguyên liệu này)
-  toppingRecipes ToppingIngredient[]                               // Quan hệ 1-Nhiều tới ToppingIngredient (công thức các topping dùng nguyên liệu này)
+  movements      InventoryMovement[]
+  id             Int                 @id @default(autoincrement())
+  code           String              @unique
+  name           String
+  unit           String
+  stock          Int                 @default(0)
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  productRecipes ProductIngredient[]
+  toppingRecipes ToppingIngredient[]
 }
 
-// Bảng 13: ProductIngredient (Bảng trung gian: Công thức nguyên liệu của từng Đồ uống theo Size S/M/L)
-// - Ví dụ tạo/cập nhật: Tạo khi seed định mức pha chế (ví dụ: 1 ly Cà phê sữa cần Hạt cà phê: size S = 20g, M = 25g, L = 30g).
-// - Quan hệ: Bảng trung gian kết nối quan hệ Nhiều-Nhiều (Many-to-Many) giữa Product và Ingredient.
 model ProductIngredient {
-  id           Int        @id @default(autoincrement())                                     // Khóa chính (Primary Key) dòng công thức món, tự tăng
-  productId    Int                                                                          // Khóa ngoại (Foreign Key) trỏ tới Product.id (món đồ uống)
-  ingredientId Int                                                                          // Khóa ngoại (Foreign Key) trỏ tới Ingredient.id (nguyên liệu thành phần)
-  amountS      Int                                                                          // Định mức nguyên liệu tiêu tốn cho 1 ly size S
-  amountM      Int                                                                          // Định mức nguyên liệu tiêu tốn cho 1 ly size M
-  amountL      Int                                                                          // Định mức nguyên liệu tiêu tốn cho 1 ly size L
-  isRequired   Boolean    @default(true)                                                    // Nguyên liệu bắt buộc phải có (true: hết nguyên liệu này thì món hết hàng)
-  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)     // Quan hệ Nhiều-1 tới Product (Cascade: xóa món thì xóa công thức)
-  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict) // Quan hệ Nhiều-1 tới Ingredient (Restrict: chặn xóa nguyên liệu đang dùng)
+  id           Int        @id @default(autoincrement())
+  productId    Int
+  ingredientId Int
+  amountS      Int
+  amountM      Int
+  amountL      Int
+  isRequired   Boolean    @default(true)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
 
-  @@unique([productId, ingredientId]) // Ràng buộc duy nhất tổ hợp: 1 món không khai báo trùng 2 dòng cho cùng 1 nguyên liệu
-  @@index([productId])                // Chỉ mục lấy nhanh toàn bộ công thức của một món đồ uống
-  @@index([ingredientId])             // Chỉ mục tra cứu nguyên liệu này đang nằm trong công thức của những món nào
+  @@unique([productId, ingredientId])
+  @@index([productId])
+  @@index([ingredientId])
 }
 
-// Bảng 14: ToppingIngredient (Công thức nguyên liệu cho từng loại Topping)
-// - Ví dụ tạo/cập nhật: Tạo khi seed định mức 1 phần topping Trân châu (`toppingCode = "pearls"`) cần 30g nguyên liệu Trân châu đen.
-// - Quan hệ: Nhiều-1 với Ingredient.
 model ToppingIngredient {
-  id           Int        @id @default(autoincrement())                                     // Khóa chính (Primary Key) dòng công thức topping, tự tăng
-  toppingCode  String                                                                       // Mã loại topping ("pearls" - Trân châu, "cream" - Kem sữa, "jelly" - Thạch cà phê)
-  ingredientId Int                                                                          // Khóa ngoại (Foreign Key) trỏ tới Ingredient.id (nguyên liệu dùng cho topping)
-  amount       Int                                                                          // Định mức nguyên liệu tiêu tốn cho 1 phần topping (ví dụ: 30g)
-  isRequired   Boolean    @default(true)                                                    // Nguyên liệu bắt buộc phải có cho topping này (mặc định true)
-  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict) // Quan hệ Nhiều-1 tới Ingredient
+  id           Int        @id @default(autoincrement())
+  toppingCode  String
+  ingredientId Int
+  amount       Int
+  isRequired   Boolean    @default(true)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
 
-  @@unique([toppingCode, ingredientId]) // Ràng buộc duy nhất tổ hợp: mỗi mã topping chỉ gắn định mức 1 lần cho mỗi nguyên liệu
-  @@index([toppingCode])                // Chỉ mục tìm nhanh công thức nguyên liệu theo mã topping
+  @@unique([toppingCode, ingredientId])
+  @@index([toppingCode])
 }
